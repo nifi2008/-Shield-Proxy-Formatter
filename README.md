@@ -1,47 +1,32 @@
 # 🛡 Shield Proxy Formatter
 
-A small Telegram bot that collects proxy links you send in its private chat and formats them into clickable shield-shaped batches.
+A GitHub Actions-powered Telegram bot. It checks for new messages about once an hour and formats proxy URLs into clickable shield-style batches in the same chat.
 
-## What it does
+## Setup (no separate hosting required)
 
-- Accepts proxy links in messages you send to the bot.
-- Recognizes common schemes including VMess, VLESS, Trojan, Shadowsocks, SOCKS, Hysteria, TUIC, WireGuard and HTTP(S) subscription URLs.
-- Removes duplicate links while preserving their order.
-- Every 60 minutes, processes queued messages and sends the formatted result to the same chat.
-- Sends up to 20 proxy links per output message.
-- Stores pending messages in SQLite so they survive a process restart.
+1. Create a Telegram bot with [@BotFather](https://t.me/BotFather) and copy its token.
+2. Open this repository's **Settings → Secrets and variables → Actions**.
+3. Add a repository secret named `BOT_TOKEN` and paste the bot token.
+4. (Recommended) Add a secret named `OWNER_ID` containing your numeric Telegram user ID. This restricts processing to you. If omitted, anyone who messages the bot can use it.
+5. Open **Actions**, enable workflows if GitHub asks, then run **Shield Proxy Formatter → Run workflow** once to test.
+6. Open the bot in Telegram and send `/start`, then send proxy links.
 
-## Run locally or on a VPS
+## How it works
 
-Python 3.11+ is recommended.
+- GitHub Actions starts the script on an hourly schedule (UTC; GitHub may delay scheduled runs).
+- The script calls Telegram's `getUpdates` to retrieve messages sent to the bot since the previous run.
+- Supported proxy links are extracted, de-duplicated and sent back to the same chat.
+- Each output contains up to 20 clickable proxy entries.
+- `telegram_offset.txt` is committed by the workflow to remember which Telegram updates have already been handled.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-```
+## Important limitations
 
-Set these environment variables before starting:
+- GitHub Actions is not a real-time or guaranteed exact-hour service. Scheduled workflows can be delayed, and public repositories may have usage/availability constraints.
+- Telegram keeps unconsumed updates for a limited period (typically up to 24 hours), so long workflow outages can cause missed messages.
+- Do not run another polling process for this same bot token at the same time; Telegram's getUpdates polling must have a single consumer.
+- Never put your bot token in source code. Store it only as the `BOT_TOKEN` Actions secret.
+- This repository does not need a VPS or always-on host.
 
-- `BOT_TOKEN`: token from BotFather.
-- `OWNER_ID`: your numeric Telegram user ID. This restricts the bot to you. Do not leave it empty on a public bot.
-- `DB_PATH`: optional SQLite file path (default: `shield_proxy.db`).
+## Manual run
 
-Export them in the shell (or configure them as service variables on your host), then run:
-
-```bash
-export BOT_TOKEN="YOUR_BOT_TOKEN"
-export OWNER_ID="YOUR_TELEGRAM_USER_ID"
-python main.py
-```
-
-Send `/start` to the bot, then send messages containing proxy links. `/status` shows how many messages are waiting.
-
-## Timing
-
-The first automatic check happens one hour after the bot starts; subsequent checks happen every hour. Keep the process running continuously. GitHub stores the source code but does not itself keep a Telegram bot running 24/7.
-
-## Security
-
-Never commit your real bot token or your `.env` file. Configure secrets in your hosting provider. Keep the SQLite database on persistent storage so queued messages are not lost on redeploy.
+Use **Actions → Shield Proxy Formatter → Run workflow** to check immediately without waiting for the hourly schedule.
