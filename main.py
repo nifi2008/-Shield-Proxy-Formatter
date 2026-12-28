@@ -19,8 +19,9 @@ API = f"https://api.telegram.org/bot{TOKEN}/"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("shield-proxy")
 
+# Telegram MTProto proxy links only. Keep the complete query string (server/port/secret).
 PROXY_RE = re.compile(
-    r"(?i)\b(?:vmess|vless|trojan|ss|ssr|socks4|socks5|socks|hysteria|hysteria2|tuic|wireguard|https?)://[^\s<>\u200b]+"
+    r"(?i)tg://proxy\?[^\s<>\u200b]+"
 )
 TRAILING = ".,;:!?)]}،؛؟»”’"
 
