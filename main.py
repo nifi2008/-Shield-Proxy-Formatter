@@ -123,7 +123,7 @@ def shield_message(links: list[str], batch_no: int, total_batches: int) -> str:
         f"<i>PROXY COLLECTION • {len(links)} LINKS</i>\n\n"
     )
     footer = f"\n\n<b>Batch {batch_no}/{total_batches}</b> • لینک‌ها را لمس کن"
-    return heading + "<code> </code>".join(lines) + footer
+    return heading + "\\n".join(lines) + footer
 
 
 async def process_pending(app: Application):
