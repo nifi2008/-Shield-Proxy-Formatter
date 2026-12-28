@@ -19,9 +19,9 @@ API = f"https://api.telegram.org/bot{TOKEN}/"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("shield-proxy")
 
-# Telegram MTProto proxy links only. Keep the complete query string (server/port/secret).
+# Support both direct MTProto links and Telegram's t.me/proxy links.
 PROXY_RE = re.compile(
-    r"(?i)tg://proxy\?[^\s<>\u200b]+"
+    r"(?i)(?:tg://proxy|https?://t\.me/proxy)\?[^\s<>\u200b]+"
 )
 TRAILING = ".,;:!?)]}،؛؟»”’"
 
@@ -40,9 +40,17 @@ def api(method: str, payload: dict | None = None):
     return result["result"]
 
 
-def extract(text: str) -> list[str]:
+def extract(text: str, entities: list | None = None) -> list[str]:
+    """Extract visible proxy URLs and URLs hidden behind Telegram text links."""
+    candidates = list(PROXY_RE.findall(text or ""))
+    for entity in entities or []:
+        if entity.get("type") == "text_link":
+            url = entity.get("url", "")
+            if PROXY_RE.match(url):
+                candidates.append(url)
+
     links, seen = [], set()
-    for item in PROXY_RE.findall(text or ""):
+    for item in candidates:
         link = item.rstrip(TRAILING)
         if link and link not in seen:
             seen.add(link)
@@ -90,14 +98,15 @@ def main():
     updates = api("getUpdates", {
         "offset": str(offset),
         "timeout": "0",
-        "allowed_updates": json.dumps(["message"]),
+        "allowed_updates": json.dumps(["message", "channel_post"]),
     })
     log.info("Received %s new update(s)", len(updates))
 
     for update in updates:
         next_offset = int(update["update_id"]) + 1
-        message = update.get("message", {})
-        text = message.get("text", "")
+        message = update.get("message") or update.get("channel_post") or {}
+        text = message.get("text") or message.get("caption") or ""
+        entities = message.get("entities") or message.get("caption_entities") or []
         chat = message.get("chat", {})
         user = message.get("from", {})
         chat_id = chat.get("id")
@@ -109,14 +118,14 @@ def main():
             elif text.startswith("/status"):
                 send(chat_id, "🛡 ربات فعال است. بررسی خودکار تقریباً هر یک ساعت با GitHub Actions انجام می‌شود.")
             else:
-                links = extract(text)
+                links = extract(text, entities)
                 if links:
-                    unique = list(dict.fromkeys(links))
-                    batches = [unique[i:i + BATCH_SIZE] for i in range(0, len(unique), BATCH_SIZE)]
+                    batches = [links[i:i + BATCH_SIZE] for i in range(0, len(links), BATCH_SIZE)]
                     for number, batch in enumerate(batches, 1):
                         send(chat_id, shield_text(batch, number, len(batches)))
                 else:
                     log.info("Message had no supported proxy URL; skipping.")
+
         offset = next_offset
 
     OFFSET_FILE.write_text(str(offset) + "\n")
